@@ -71,45 +71,7 @@ Sync / Blocking 으로 처리한다면 A 그림의 물감이 마르는 시간 �
 
 코루틴 사용에 필요한 CoroutineScope 와 GlobalScope가 둘다 LifeCycle과 연관되어 있기 때문에 코루틴을 사용할려면 LifeCycle 개념을 잘 알고 있어야 한다.
 
-### GlobalScope
-
-    ※ GlobalScope 내부코드
-
-    public object GlobalScope : CoroutineScope {
-        /**
-         * Returns [EmptyCoroutineContext].
-         */
-        override val coroutineContext: CoroutineContext
-            get() = EmptyCoroutineContext
-    }
-
-GlobalScope는 싱글톤으로 생성되며(위 코드의 object) Application 자체의 LifeCycle을 활용한다.
-
-그래서 잘못 사용하면 Application 자체에 악영향을 줄 수 있기 때문에 자주 사용하는 것은 좋지 않다.
-
-예를 들어 SubActivity에서 GlobalScope를 사용하여 UI를 업데이트 하던 중 SubActivity를 종료하고 MainActivity로 돌아갈 경우 코루틴이 종료 되지 않아 오류가 발생할 수 있다.
-
-보완하기 위해 job을 별도로 생성하고 launch에 생성한 job을 연결해 주어도 불안정하다.
-
-물론 Exception 처리나 close 처리를 잘 해주기만 하면 문제는 없다.
-
-GlobalScope는 생성 시 Dispatcher를 지정하지 않으면 자동으로 Dispatcher.Default 를 지정해 준다.
-
-그리고 GlobalScope 에서 가지고 있는 CoroutineContext는 job 이 없어 자체적인 cancel이 불가능하고 launch 안에 생성한 job을 cancel 하여야 한다.
-
-### CoroutineScope
-
-    ※ CoroutineScope 내부코드
-
-    @Suppress("FunctionName")
-    public fun CoroutineScope(context: CoroutineContext): CoroutineScope =
-    ContextScope(if (context[Job] != null) context else context + Job())
-
-GlobalScope와는 다르게 함수로 되어있어 호출 시 객체를 생성한다.
-
-코드를 보면 EmptyCoroutineContext를 사용하는 GlobalScope와는 다르게 context에 job이 없으면 자동으로 생성해 주고 있다면 job을 추가해준다.
-
-그래서 GlobalScope와는 다르게 CoroutineScope.cancle이 가능하고 생성 시 Dispatcher를 넘겨 주어야 한다.
+CoroutineScope에 대한 내용은 CoroutineScope 위키를 참조하면 된다.
 
 ### Job
 Job이란 Coroutine을 제어하는 작업을 나타내는 인스턴스다.
@@ -119,4 +81,57 @@ Job이란 Coroutine을 제어하는 작업을 나타내는 인스턴스다.
 ![image](https://user-images.githubusercontent.com/107375981/174968759-ccbe2b19-141a-47c8-a468-f1cc0d427491.png)
 
 이렇게 6개의 상태로 나누어지게 되는데 코드 작성 중 각 상태를 체크하여 작업이 가능하다.
+
+CoroutineScope의 경우 생성 시 Job을 Return 해 주기 때문에 Job으로 사용 가능하다.(coroutineContext의 Job인스턴스는 코루틴 자체)
+
+                                          wait children
+    +-----+ start  +--------+ complete   +-------------+  finish  +-----------+
+    | New | -----> | Active | ---------> | Completing  | -------> | Completed |
+    +-----+        +--------+            +-------------+          +-----------+
+                     |  cancel / fail       |
+                     |     +----------------+
+                     |     |
+                     V     V
+                 +------------+                           finish  +-----------+
+                 | Cancelling | --------------------------------> | Cancelled |
+                 +------------+                                   +-----------+
+
+***
+
+job을 통해 할 수 있는 것은 아래와 같다.
+
+    start : 현재의 coroutine의 동작 상태를 체크하며, 동작 중인 경우 true, 준비 또는 완료 상태이면 false를 return 한다.
+
+    join : 현재의 coroutine 동작이 끝날 때까지 대기한다. 다시 말하면 async {} await처럼 사용할 수 있다.
+
+    cancel : 현재 coroutine을 즉시 종료하도록 유도만 하고 대기하지 않는다. 다만 타이트하게 동작하는 단순 루프에서는 delay가 없다면 종료하지 못한다.
+
+    cancelAndJoin : 현재 coroutine에 종료하라는 신호를 보내고, 정상 종료할 때까지 대기한다.
+
+    cancelChildren : CoroutineScope 내에 작성한 children coroutine들을 종료한다. cancel과 다르게 하위 아이템들만 종료하며, 부모는 취소하지 않는다.
+
+***
+
+### Dispatcher
+Dispatcher는 Thread Pool과 코루틴을 연결해 주는 역할이라고 보면 된다.
+
+코루틴은 간이 Thread 작업이라고 보면 되는데 결국 안드로이드 작업을 하기 위해선 Thread 내에서 돌아가야 한다.
+
+코루틴을 생성하고 작업(job)을 입력하여도 Thread에 할당되지 않으면 코루틴은 동작하지 않는다.
+
+이때 Dispatcher를 코루틴에 지정해 주면 Dispatcher는 Thread Pool에서 현재 작업을 하지 않는(혹은 작업량이 제일 많지 않은) Thread에 코루틴을 할당하게 되는것이다.
+
+![image](https://user-images.githubusercontent.com/107375981/175181729-4da9739d-30e7-4f32-8892-2eb354d9b92f.png)
+![image](https://user-images.githubusercontent.com/107375981/175181755-8a7b1662-cebc-4d72-9209-a7eed75aec66.png)
+![image](https://user-images.githubusercontent.com/107375981/175181773-5768b769-4752-4872-a830-c4f357c04192.png)
+
+안드로이드 에서는 Dispatcher가 기본적으로 만들어져 있기 때문에 별도로 생성할 필요 없이 싱글톤으로 사용 할 수 있다.
+
+Dispatcher의 종류는 3개가 있으며 용도에 맞게 사용해 주면 된다.
+
+    Dispatcher.Main - 안드로이드 메인 스레드에 코루틴을 할당해 준다. 이 디스패쳐는 UI 작업을 할 때만 사용하여야 한다.
+
+    Dispatcher.IO - IO스레드에 코루틴을 할당해 준다. Retrofit, Room 등 네트워크 작업을 할때 사용한다.
+
+    Dispatcher.Default - 외부 스레드에 코루틴을 할당해 준다. CPU를 많이 사용하는 정렬작업 혹은 JSON파싱 등을 할때 사용된다.
 
