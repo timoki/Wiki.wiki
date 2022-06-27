@@ -1,7 +1,7 @@
 # Dagger Hilt
 해당 위키를 읽기 전에 DI에 대한 개념을 모른다면 아래 위키를 먼저 읽어볼 것을 추천한다.
 
-[링크 : Dependency-Injection(DI)](https://github.com/doublemedia/timoky/wiki/Dependency-Injection(DI))
+[링크 : Dependency-Injection(DI)](https://github.com/timoki/Wiki/wiki/Dependency-Injection(DI))
 
 안드로이드에서 사용하는 DI 라이브러리는 3가지 종류가 있다.
 
